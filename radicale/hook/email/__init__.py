@@ -22,8 +22,6 @@ import re
 import smtplib
 import ssl
 from datetime import datetime, timedelta
-from email.encoders import encode_base64
-from email.mime.base import MIMEBase
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 from email.utils import formatdate
@@ -562,25 +560,16 @@ class EmailEvent:
 
 
 class ICSEmailAttachment:
-    def __init__(self, file_content: str, file_name: str):
+    def __init__(self, file_content: str, file_name: str, request: str):
         self.file_content = file_content
         self.file_name = file_name
 
-    def prepare_email_part(self) -> MIMEBase:
-        # Add file as application/octet-stream
-        # Email client can usually download this automatically as attachment
-        part = MIMEBase("application", "octet-stream")
-        part.set_payload(self.file_content)
-
-        # Encode file in ASCII characters to send by email
-        encode_base64(part)
-
-        # Add header as key/value pair to attachment part
-        part.add_header(
-            "Content-Disposition",
-            f"attachment; filename= {self.file_name}",
-        )
-
+    def prepare_email_part(self) -> MIMEText:
+        # Add file as text/calendar
+        # Email client can usually download this automatically as attachment if name is provided
+        part = MIMEText(self.file_content, "calendar", "utf-8")
+        part.set_param("method", "REQUEST")
+        part.set_param("name", self.file_name)
         return part
 
 
@@ -729,7 +718,7 @@ class EmailConfig:
         :param event: The event being created (or the event the attendee is being added to).
         :return: True if the email was sent successfully, False otherwise.
         """
-        ics_attachment = ICSEmailAttachment(file_content=event.ics_content, file_name=f"{event.file_name}")
+        ics_attachment = ICSEmailAttachment(file_content=event.ics_content, file_name=f"{event.file_name}", request="REQUEST")
 
         return self._prepare_and_send_email(template=self.new_or_added_to_event_template, attendees=attendees,
                                             event=event,
@@ -742,7 +731,7 @@ class EmailConfig:
         :param event: The event being updated.
         :return: True if the email was sent successfully, False otherwise.
         """
-        ics_attachment = ICSEmailAttachment(file_content=event.ics_content, file_name=f"{event.file_name}")
+        ics_attachment = ICSEmailAttachment(file_content=event.ics_content, file_name=f"{event.file_name}", request="REQUEST")
 
         return self._prepare_and_send_email(template=self.updated_event_template, attendees=attendees, event=event,
                                             ics_attachment=ics_attachment)
@@ -754,9 +743,10 @@ class EmailConfig:
         :param event: The event being deleted (or the event the attendee is being removed from).
         :return: True if the email was sent successfully, False otherwise.
         """
+        ics_attachment = ICSEmailAttachment(file_content=event.ics_content, file_name=f"{event.file_name}", request="CANCEL")
         return self._prepare_and_send_email(template=self.deleted_or_removed_from_event_template, attendees=attendees,
                                             event=event,
-                                            ics_attachment=None)
+                                            ics_attachment=ics_attachment)
 
     def _prepare_and_send_email(self, template: MessageTemplate, attendees: List[Attendee],
                                 event: EmailEvent, ics_attachment: Optional[ICSEmailAttachment] = None) -> bool:
